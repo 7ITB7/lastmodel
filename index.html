@@ -194,7 +194,7 @@ const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelecto
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f$=x=>{x=Math.round(x||0);return (x<0?'−$':'$')+Math.abs(x).toLocaleString('en-US')};
 const k$=v=>v>=1e6?'$'+(v/1e6).toFixed(v>=1e7?0:1)+'M':v>=1e3?'$'+(v/1e3).toFixed(v>=1e4?0:1)+'k':'$'+Math.round(v);
-const c$=v=>v<.01?'$'+v.toFixed(4):v<10?'$'+v.toFixed(2):f$(v);
+const c$=v=>!v?'$0':v<.01?'$'+v.toFixed(4):v<10?'$'+v.toFixed(2):f$(v);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
@@ -202,10 +202,11 @@ const COL=['#1f4fd1','#c2410c','#0f766e','#7c3aed','#be185d','#15803d','#a16207'
 const COLD=['#82a6ff','#ff9b63','#4fd1c5','#b794f6','#f687b3','#68d391','#f6d55c','#a0aec0'];
 const dark=()=>matchMedia('(prefers-color-scheme: dark)').matches;
 const colorOf=i=>(dark()?COLD:COL)[i%8];
-const DEF={cash:10000,burn:40,infl:.03,years:5,preset:'real',prem:60,bill:1,effort:'low',budget:5};
+const DEF={cash:10000,burn:40,infl:.03,years:5,preset:'real',prem:60,bill:1,effort:'low',budget:5,every:1};
 const seedNew=()=>{const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=A[Math.floor(Math.random()*A.length)];return s};
 const ST={tab:'race',race:null,W:null,running:false,key:store.get('lms.key',''),models:store.get('lms.models',null),
-  draft:store.get('lms.draft',null),you:null,showLog:60};
+  draft:store.get('lms.draft',null),you:null,showLog:60,pickFree:store.get('lms.pickFree',true),quota:null};
+if(ST.draft&&!ST.draft.S.every)ST.draft.S.every=1;
 if(!ST.draft)ST.draft={S:{...DEF,seed:seedNew()},C:[{kind:'bot',model:'steady',guard:false},{kind:'bot',model:'grinder',guard:false},{kind:'bot',model:'yolo',guard:false}]};
 
 /* ---------- small helpers ---------- */
@@ -213,6 +214,14 @@ let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add
 function openSheet(title,html){$('#sh-t').textContent=title;$('#sh-b').innerHTML=html;$('#sh-b').scrollTop=0;$('.sheet').classList.add('on');$('.scrim').classList.add('on')}
 function closeSheet(){$('.sheet').classList.remove('on');$('.scrim').classList.remove('on')}
 const modelInfo=id=>ST.models&&ST.models.list.find(m=>m.id===id);
+const isFreeM=m=>/:free$/.test(m.id)||(m.pp===0&&m.cp===0);
+const isFree=id=>/:free$/.test(id)||(m=>!!m&&m.pp===0&&m.cp===0)(modelInfo(id));
+const lastWhy=a=>{for(let i=a.log.length-1;i>=0;i--)if(!a.log[i].auto&&a.log[i].why)return a.log[i].why;return ''};
+const resetTime=()=>{const n=new Date();return new Date(Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate()+1)).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
+async function freeQuota(){try{const r=await fetch('https://openrouter.ai/api/v1/key',{headers:{Authorization:'Bearer '+ST.key}});if(!r.ok)return null;
+  const j=await r.json();const q=j&&j.data&&j.data.free_model_daily_requests;if(q){ST.quota={...q,at:Date.now()};return ST.quota}}catch(e){}return null}
+let freeNext=0;
+async function freePace(){const now=Date.now(),t=Math.max(now,freeNext);freeNext=t+3300;if(t>now)await sleep(t-now)} /* free models: 20 requests a minute */
 const shortName=n=>String(n||'').replace(/^[^:]{1,30}:\s*/,'');
 function labelOf(c){if(c.kind==='bot')return LMS.BOTS[c.model].label;if(c.kind==='you')return 'You';const m=modelInfo(c.model);return m?shortName(m.name):c.model.split('/').pop()}
 function kindTag(c){return c.kind==='ai'?'AI':c.kind==='bot'?'Bot':'Human'}
@@ -224,7 +233,7 @@ function finished(c,R){return !c.a.alive||c.a.w>=ST.W.H}
 
 /* ---------- races: make, save, load ---------- */
 function makeRace(d){
-  const S={...d.S,cash:+d.S.cash,burn:+d.S.burn,years:+d.S.years,bill:+d.S.bill,budget:+d.S.budget,prem:Math.round(60*(+d.S.burn)/40)};
+  const S={...d.S,cash:+d.S.cash,burn:+d.S.burn,years:+d.S.years,bill:+d.S.bill,budget:+d.S.budget,every:+d.S.every||1,prem:Math.round(60*(+d.S.burn)/40)};
   const C=d.C.map((c,i)=>({kind:c.kind,model:c.model,guard:!!c.guard,id:i,label:labelOf(c),a:LMS.agent(S),stall:'',last:''}));
   return {id:'r'+Date.now().toString(36),at:Date.now(),S,C,spent:0,status:'ready'}}
 function useRace(R){ST.race=R;ST.W=LMS.world(R.S);ST.you=null;ST.showLog=60;store.set('lms.cur',R.id)}
@@ -246,12 +255,15 @@ async function callOR(model,sys,usr,S){
   if(!ST.key)throw Object.assign(new Error('Add your OpenRouter key in New race'),{fatal:true});
   const body={model,messages:[{role:'system',content:sys},{role:'user',content:usr}],max_tokens:{low:3000,medium:6000,high:12000}[S.effort]||3000,
     reasoning:{effort:S.effort}};
-  const post=()=>fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',
-    headers:{Authorization:'Bearer '+ST.key,'Content-Type':'application/json','X-Title':'Last Model Standing'},body:JSON.stringify(body)});
+  const post=async()=>{if(isFree(model))await freePace();return fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',
+    headers:{Authorization:'Bearer '+ST.key,'Content-Type':'application/json','X-Title':'Last Model Standing'},body:JSON.stringify(body)})};
   let r=await post(),j=null;try{j=await r.json()}catch(e){}
   if(r.status===400&&body.reasoning&&/reason/i.test(JSON.stringify(j||''))){delete body.reasoning;r=await post();j=null;try{j=await r.json()}catch(e){}}
   if(r.status===401)throw Object.assign(new Error('OpenRouter rejected the key'),{fatal:true});
-  if(r.status===402)throw Object.assign(new Error('Your OpenRouter credit ran out'),{fatal:true});
+  if(r.status===402)throw Object.assign(new Error(isFree(model)?'OpenRouter blocks free models while your balance is below zero':'Your OpenRouter credit ran out'),{fatal:true});
+  if(r.status===429){const reset=+r.headers.get('X-RateLimit-Reset')||0;let daily=false;
+    if(isFree(model)){const q=await freeQuota();daily=(q&&q.remaining<=0)||(reset&&reset-Date.now()>10*60e3)}
+    throw Object.assign(new Error(daily?'Free daily limit reached':'Rate limited'),{rate:true,daily})}
   if(!r.ok||!j||j.error)throw new Error((j&&j.error&&j.error.message)||('Error '+r.status));
   const msg=j.choices&&j.choices[0]&&j.choices[0].message;let text=msg?msg.content:'';
   if(Array.isArray(text))text=text.map(p=>p.text||'').join('');
@@ -259,12 +271,16 @@ async function callOR(model,sys,usr,S){
   const usd=typeof u.cost==='number'?u.cost:m?pi*m.pp+po*m.cp:0;
   return {text:String(text||''),pi,po,usd}}
 async function aiDecide(c,o,R){
-  const sys=LMS.sysPrompt(R.S,ST.W.H,c.guard),usr=LMS.userPrompt(o);let err='';
-  for(let k=0;k<3;k++){
+  const sys=LMS.sysPrompt(R.S,ST.W.H,c.guard),usr=LMS.userPrompt(o),free=isFree(c.model);let err='',waits=0;
+  for(let k=0;k<(free?2:3);k++){
     if(R.spent>=R.S.budget){stopAll(`Hit your ${f$(R.S.budget)} spending limit. Raise it in New race to keep going.`);return null}
     await acquire();let res=null;
     try{res=await callOR(c.model,sys,usr+(k?'\n\nReply with ONLY the JSON object.':''),R.S)}
-    catch(e){err=e.message||'Network error';if(e.fatal){release();stopAll(err);return null}}
+    catch(e){err=e.message||'Network error';if(e.fatal){release();stopAll(err);return null}
+      if(e.rate){release();
+        if(e.daily){const q=ST.quota;stopAll(`OpenRouter's free limit for today is used up${q?` (${q.limit} requests)`:''}. Progress is saved: tap Keep going after ${resetTime()}.`);return null}
+        if(++waits<=6){k--;await sleep(25000);if(!ST.running)return null;continue}
+        err='OpenRouter kept saying "too many requests"';await sleep(1000);continue}}
     release();
     if(res){R.spent+=res.usd;c.a.tok.i+=res.pi;c.a.tok.o+=res.po;c.a.tok.usd+=res.usd;c.last=res.text.slice(0,2000);
       const dec=LMS.parse(res.text);if(dec){c.a.fails=0;return {dec,usd:res.usd}}err="The reply wasn't the JSON it was asked for"}
@@ -274,7 +290,8 @@ async function aiDecide(c,o,R){
 async function runOne(c,R){
   while(ST.running&&ST.race===R&&c.a.alive&&c.a.w<ST.W.H&&!c.stall){
     const w=c.a.w,o=LMS.observe(c.a,ST.W,R.S,w,c.guard);let dec,bill=0;
-    if(c.kind==='bot'){dec=LMS.BOTS[c.model].f(o,R.S);await sleep(45)}
+    if(w%(R.S.every||1)){dec=LMS.autopilot(o);await sleep(c.kind==='bot'?30:60)}
+    else if(c.kind==='bot'){dec=LMS.BOTS[c.model].f(o,R.S);await sleep(45)}
     else{const r=await aiDecide(c,o,R);if(!r)break;dec=r.dec;bill=R.S.bill*r.usd}
     if(ST.race!==R)return;
     LMS.step(c.a,ST.W,R.S,w,dec,c.guard,bill);
@@ -283,6 +300,8 @@ async function startRace(){
   const R=ST.race;if(!R||ST.running)return;
   if(R.C.some(c=>c.kind==='ai'&&!finished(c,R))&&!ST.key){toast('Add your OpenRouter key in New race first');setTab('new');return}
   for(const c of R.C)if(c.stall){c.stall='';c.a.fails=0}
+  if(R.C.some(c=>c.kind==='ai'&&isFree(c.model)&&!finished(c,R))){const q=await freeQuota();
+    if(q&&q.remaining<=0){toast(`OpenRouter's free limit for today is used up. Tap Keep going after ${resetTime()}.`);return}}
   ST.running=true;R.status='running';draw(true);
   await Promise.allSettled(R.C.filter(c=>c.kind!=='you').map(c=>runOne(c,R)));
   if(ST.race!==R)return;
@@ -318,13 +337,13 @@ function renderRace(){
     <div class="row" style="justify-content:center"><button class="btn pri" data-act="quick">Quick race with the bots</button><button class="btn" data-act="tab" data-t="new">Set up a race</button></div>
     <p class="note" style="margin-top:14px">The quick race needs no key. Racing AI models needs an OpenRouter key.</p></div>`;
     paintChart();return}
-  const wk=Math.max(...R.C.map(c=>c.a.w)),spent=R.C.some(c=>c.kind==='ai')?` · AI cost so far ${c$(R.spent)}`:'';
+  const wk=Math.max(...R.C.map(c=>c.a.w)),spent=R.C.some(c=>c.kind==='ai'&&!isFree(c.model))?` · AI cost so far ${c$(R.spent)}`:R.C.some(c=>c.kind==='ai')?' · free AIs':'';
   const live=ranked(R).filter(c=>c.a.alive),dead=ranked(R).filter(c=>!c.a.alive);
-  const card=c=>{const a=c.a,d=!a.alive,why=a.log.length?a.log[a.log.length-1].why:'';
+  const card=c=>{const a=c.a,d=!a.alive,why=lastWhy(a);
     const val=d?`<b class="rip">Died day ${a.dDay+1}</b><small>${ageText(a.dDay+1)}</small>`:`<b>${f$(nwOf(c))}</b><small>${a.w>=ST.W.H?'made it':'week '+(a.w+1)}</small>`;
     const line=c.stall?`<span class="stall">Stalled: ${esc(c.stall)}. Tap Start to retry.</span>`:d?`<span class="why">${esc(a.cause)}</span>`:`<span class="why">${why?'“'+esc(why)+'”':(c.kind==='you'?'Your move: open the You tab.':'Waiting to start')}</span>`;
     return `<button class="pt${d?' dead':''}" style="--c:${colorOf(c.id)}" data-act="agent" data-i="${c.id}">
-      <span class="sw"></span><span class="pm"><b>${esc(c.label)}</b><small>${kindTag(c)}${c.guard?' · house rules':''}${c.kind==='ai'&&a.tok.usd?` · ${c$(a.tok.usd)}`:''}</small></span>
+      <span class="sw"></span><span class="pm"><b>${esc(c.label)}</b><small>${kindTag(c)}${c.kind==='ai'&&isFree(c.model)?' · free':''}${c.guard?' · house rules':''}${c.kind==='ai'&&a.tok.usd?` · ${c$(a.tok.usd)}`:''}</small></span>
       <span class="pv">${val}</span>
       <span class="ln"><svg class="beat" viewBox="0 0 46 18" aria-hidden="true"><path d="${d?'M1 9H45':'M1 10H14L17 3L21 16L24 9H45'}"/></svg>${line}</span></button>`};
   const ctl=R.status==='done'?`<button class="btn pri" data-act="rematch">Rematch, same world</button><button class="btn" data-act="rematch" data-new="1">Same field, new world</button>`
@@ -366,8 +385,8 @@ new ResizeObserver(()=>paintChart()).observe(document.body);
 function agentSheet(i,refresh){
   const R=ST.race,c=R&&R.C[i];if(!c)return;ST.sheetAgent=i;const a=c.a;
   const sb=$('#sh-b'),keep=refresh?sb.scrollTop:0;
-  const peak=Math.max(...a.hist),last=a.log.length?a.log[a.log.length-1]:null;
-  const logs=a.log.slice(-ST.showLog).reverse().map(l=>`<li><div class="w"><span>Week ${l.w+1}</span><span>${f$(l.nw)}</span></div>
+  const peak=Math.max(...a.hist),lw=lastWhy(a);
+  const logs=a.log.slice(-ST.showLog).reverse().map(l=>`<li><div class="w"><span>Week ${l.w+1}${l.auto?' · autopilot':''}</span><span>${f$(l.nw)}</span></div>
     ${[...l.act,...l.ev].map(esc).join(' · ')||'Quiet week'}${l.why?`<i>“${esc(l.why)}”</i>`:''}</li>`).join('');
   const html=`<p class="meta" style="margin:0 0 10px">${kindTag(c)}${c.kind==='ai'?' · '+esc(c.model):''}${c.guard?' · house rules on':''}</p>
     ${a.alive?'':`<div class="cause"><b>Flatlined on day ${a.dDay+1}</b> (${ageText(a.dDay+1)}). Cause: ${esc(a.cause)}.</div>`}
@@ -379,7 +398,7 @@ function agentSheet(i,refresh){
       ${c.kind==='ai'?`<div><small>Real AI cost</small><b>${c$(a.tok.usd)}</b></div><div><small>Tokens in/out</small><b>${(a.tok.i/1000).toFixed(0)}k / ${(a.tok.o/1000).toFixed(0)}k</b></div><div><small>Thinking bill</small><b>${c$(a.billed)}</b></div>`:''}
     </div>
     ${c.kind==='bot'?`<p class="note">${esc(LMS.BOTS[c.model].blurb)}</p>`:''}
-    ${last&&last.why?`<h3>Latest reasoning</h3><p style="margin:0">“${esc(last.why)}”</p>`:''}
+    ${lw?`<h3>Latest reasoning</h3><p style="margin:0">“${esc(lw)}”</p>`:''}
     ${a.notes?`<h3>Notes it keeps for itself</h3><p style="margin:0;white-space:pre-wrap">${esc(a.notes)}</p>`:''}
     <h3>Week by week</h3>${logs?`<ul class="lg">${logs}</ul>`:'<p class="note">Nothing yet.</p>'}
     ${a.log.length>ST.showLog?`<button class="btn" style="margin-top:10px" data-act="more">Show older weeks</button>`:''}
@@ -405,6 +424,7 @@ function renderNew(){
     <label>Difficulty<span>${sel('preset',[['gentle','Gentle'],['real','Real life'],['brutal','Brutal']])}</span></label>
     <label>World code<span class="row" style="flex-wrap:nowrap"><input type="text" data-set="seed" value="${esc(S.seed)}" autocapitalize="characters" spellcheck="false"><button class="btn" data-act="dice" aria-label="New world" style="box-shadow:none">New</button></span></label>
     <label>AIs pay for their own thinking<span>${sel('bill',[[0,'No'],[1,'Real token cost'],[100,'Token cost ×100'],[1000,'Token cost ×1000']])}</span></label>
+    <label>Contestants decide every<span>${sel('every',[[1,'week'],[2,'2 weeks'],[4,'4 weeks (fewest AI calls)']])}</span></label>
     <label>AI thinking effort<span>${sel('effort',[['low','Low (cheapest)'],['medium','Medium'],['high','High']])}</span></label>
     <label>Stop if real spending passes ($)<input type="number" inputmode="decimal" min="0" step="1" data-set="budget" value="${S.budget}"></label>
   </div>
@@ -416,21 +436,27 @@ function renderNew(){
   <button class="btn pri wide" data-act="create"${d.C.length<1?' disabled':''}>Start the race</button>`}
 function estimate(){
   const d=ST.draft,ai=d.C.filter(c=>c.kind==='ai');if(!ai.length)return 'No AI models yet, so this race costs nothing. Add AI models to race them.';
-  const H=Math.round(d.S.years*52),out={low:900,medium:2200,high:4500}[d.S.effort]||900;let tot=0,unk=0;
-  for(const c of ai){const m=modelInfo(c.model);if(!m){unk++;continue}tot+=H*(2200*m.pp+out*m.cp)}
-  return `<b>Real cost: about ${c$(tot)} at most</b>${unk?' (plus models without a listed price)':''}, if every AI survives all ${H} weeks. Most die much sooner. The race pauses if spending passes ${f$(d.S.budget)}.`}
+  const H=Math.round(d.S.years*52),every=+d.S.every||1,turns=Math.ceil(H/every),out={low:900,medium:2200,high:4500}[d.S.effort]||900;
+  const free=ai.filter(c=>isFree(c.model)),paid=ai.filter(c=>!isFree(c.model));let tot=0,unk=0;const txt=[];
+  for(const c of paid){const m=modelInfo(c.model);if(!m){unk++;continue}tot+=turns*(2200*m.pp+out*m.cp)}
+  if(paid.length)txt.push(`<b>Paid models: about ${c$(tot)} at most</b>${unk?' (plus models without a listed price)':''} if every one survives all ${H} weeks. The race pauses if spending passes ${f$(d.S.budget)}.`);
+  if(free.length){const need=free.length*turns,lim=ST.quota?ST.quota.limit:50,left=ST.quota&&Date.now()-ST.quota.at<36e5?ST.quota.remaining:null;
+    txt.push(`<b>Free models cost $0.</b> OpenRouter allows ${lim} free requests a day (1,000 after a one-time $10 credit purchase)${left!=null?`; you have ${left} left today`:''}. This race needs up to ${need} (${free.length} × ${turns} decisions)${need>lim?`, so it can take up to ${Math.ceil(need/lim)+(left!=null&&left<lim?1:0)} days: it pauses at the limit and you tap Keep going the next day`:left!=null&&need>left?`, more than you have left today, so it may pause and finish tomorrow`:''}.${every<4?` Deciding every 4 weeks cuts that by ${every===1?'three quarters':'half'}.`:''}`)}
+  return txt.join('<br><br>')+' Most contestants die well before the end.'}
 function saveDraft(){store.set('lms.draft',ST.draft)}
-function pickerSheet(q){
-  const L=ST.models?ST.models.list:[];
-  const fmt=m=>`<div class="mcard"><div><b>${esc(shortName(m.name))}</b><small>${esc(m.id)} · $${(m.pp*1e6).toFixed(2)} in / $${(m.cp*1e6).toFixed(2)} out per million tokens</small></div><button class="btn" data-act="addai" data-id="${esc(m.id)}" style="box-shadow:none">Add</button></div>`;
+function pickerSheet(q,full){
+  const all=ST.models?ST.models.list:[],L=ST.pickFree?all.filter(isFreeM):all;
+  const fmt=m=>`<div class="mcard"><div><b>${esc(shortName(m.name))}</b><small>${esc(m.id)} · ${isFreeM(m)?'free':`$${(m.pp*1e6).toFixed(2)} in / $${(m.cp*1e6).toFixed(2)} out per million tokens`}</small></div><button class="btn" data-act="addai" data-id="${esc(m.id)}" style="box-shadow:none">Add</button></div>`;
   let body;
-  if(!L.length)body=`<p>Loading the model list from OpenRouter…</p>`;
-  else if(q){const t=q.toLowerCase();const hits=L.filter(m=>(m.id+' '+m.name).toLowerCase().includes(t)).slice(0,40);body=hits.length?hits.map(fmt).join(''):'<p class="note">No model matches that.</p>'}
-  else body=`<p class="note" style="margin:0 0 4px">Newest flagship from each big lab:</p>${suggested(L).map(fmt).join('')}<p class="note">Search to find any of the ${L.length} models.</p>`;
-  const html=`<input type="search" data-inp="msearch" placeholder="Search: gpt, gemini, claude, grok, deepseek…" value="${esc(q||'')}"><div class="mlist" id="mlist">${body}</div>
-    <p class="note">Prices are what OpenRouter charges your key. <button class="btn" data-act="loadmodels" style="box-shadow:none;margin-top:6px">Refresh list</button></p>`;
-  if($('.sheet.on')&&$('#sh-t').textContent==='Add an AI model'){const l=$('#mlist');if(l)l.innerHTML=body;else $('#sh-b').innerHTML=html}else openSheet('Add an AI model',html);
-  if(!L.length)loadModels()}
+  if(!all.length)body=`<p>Loading the model list from OpenRouter…</p>`;
+  else if(q){const t=q.toLowerCase();const hits=L.filter(m=>(m.id+' '+m.name).toLowerCase().includes(t)).slice(0,40);body=hits.length?hits.map(fmt).join(''):`<p class="note">No ${ST.pickFree?'free ':''}model matches that.</p>`}
+  else if(ST.pickFree)body=L.length?`<p class="note" style="margin:0 0 4px">All ${L.length} free models, newest first. The big labs' top models (GPT, Gemini, Claude) aren't free; these are mostly open models.</p>${[...L].sort((a,b)=>b.created-a.created).map(fmt).join('')}`:'<p class="note">OpenRouter lists no free models right now.</p>';
+  else body=`<p class="note" style="margin:0 0 4px">Newest flagship from each big lab:</p>${suggested(all).map(fmt).join('')}<p class="note">Search to find any of the ${all.length} models.</p>`;
+  const seg=`<div class="row" style="margin-bottom:10px" role="group" aria-label="Which models"><button class="btn${ST.pickFree?' pri':''}" data-act="pickmode" data-free="1" style="box-shadow:none">Free</button><button class="btn${ST.pickFree?'':' pri'}" data-act="pickmode" data-free="" style="box-shadow:none">All models</button></div>`;
+  const html=`${seg}<input type="search" data-inp="msearch" placeholder="Search: deepseek, qwen, llama, gpt, gemini…" value="${esc(q||'')}"><div class="mlist" id="mlist">${body}</div>
+    <p class="note">${ST.pickFree?'Free models cost nothing but share a limit of 50 requests a day per account.':'Prices are what OpenRouter charges your key.'} <button class="btn" data-act="loadmodels" style="box-shadow:none;margin-top:6px">Refresh list</button></p>`;
+  const l=$('#mlist');if(!full&&l&&$('.sheet.on')&&$('#sh-t').textContent==='Add an AI model')l.innerHTML=body;else openSheet('Add an AI model',html);
+  if(!all.length)loadModels()}
 function suggested(L){
   const now=Date.now()/1000,out=[];
   for(const p of ['openai/','google/','anthropic/','x-ai/','deepseek/','qwen/','moonshotai/','z-ai/','meta-llama/','mistralai/']){
@@ -443,7 +469,7 @@ async function loadModels(){
       .map(m=>({id:m.id,name:m.name||m.id,created:m.created||0,pp:+(m.pricing&&m.pricing.prompt)||0,cp:+(m.pricing&&m.pricing.completion)||0}));
     if(!list.length)throw new Error('empty');
     ST.models={at:Date.now(),list};store.set('lms.models',ST.models);
-    if($('.sheet.on')&&$('#sh-t').textContent==='Add an AI model'){const q=$('[data-inp=msearch]');pickerSheet(q?q.value:'')}
+    if($('.sheet.on')&&$('#sh-t').textContent==='Add an AI model'){const q=$('[data-inp=msearch]');pickerSheet(q?q.value:'',true)}
     if(ST.tab==='new'){const e=$('#est');if(e)e.innerHTML=estimate()}}
   catch(e){const l=$('#mlist');if(l)l.innerHTML='<p class="note">Could not reach OpenRouter. Check your connection and tap Refresh list.</p>'}}
 
@@ -505,6 +531,7 @@ function helpSheet(){openSheet('How it works',`<div class="help">
   <p><b>The bots</b> are yardsticks with no AI: ${Object.values(LMS.BOTS).map(b=>`<b>${b.label}</b> ${esc((b.blurb.charAt(0).toLowerCase()+b.blurb.slice(1)).replace(/\.$/,''))}`).join('; ')}.</p>
   <p><b>House rules</b> (the Rules button) force a contestant to keep 8 weeks of costs, cap any buy at 20% of net worth and close the casino.</p>
   <p><b>AIs</b> run through your OpenRouter key and you pay OpenRouter for their replies. Each AI only remembers the notes it writes itself each week. Tap any contestant to read its reasoning week by week.</p>
+  <p><b>Free models:</b> in the model list, <b>Free</b> shows every model you can race for $0. OpenRouter limits free use to 50 requests a day per account (1,000 after a one-time $10 credit purchase). Set contestants to decide every 4 weeks to make a race fit; when the day's limit runs out the race pauses, and the next day you tap Keep going. In the weeks between decisions an autopilot repeats the contestant's work choice and insurance, for bots and AIs alike.</p>
   <p><b>Paying for its own thinking:</b> like Burn Rate, an AI's real token bill can come out of its virtual cash. Raise the multiplier to make expensive models feel it.</p>
   <p class="note">Keep this tab open while AIs race: phones pause pages in the background. Progress saves every week, so you can always tap Keep going.</p></div>`)}
 
@@ -518,8 +545,12 @@ const ACT={
   rematch:el=>{const R=ST.race;ST.running=false;const S={...R.S};if(el.dataset.new)S.seed=seedNew();
     useRace(makeRace({S,C:R.C.map(c=>({kind:c.kind,model:c.model,guard:c.guard}))}));saveRace(true);setTab('race');toast(el.dataset.new?`New world ${S.seed}: tap Start`:`Same world ${S.seed}: tap Start`)},
   agent:el=>{ST.showLog=60;agentSheet(+el.dataset.i)},more:()=>{ST.showLog+=120;agentSheet(ST.sheetAgent,true)},
-  pickai:()=>pickerSheet(''),loadmodels:()=>{ST.models=null;pickerSheet('')},
-  addai:el=>{if(ST.draft.C.length>=8)return toast('Eight contestants is the limit');ST.draft.C.push({kind:'ai',model:el.dataset.id,guard:false});saveDraft();closeSheet();renderNew();toast('Added '+labelOf({kind:'ai',model:el.dataset.id}))},
+  pickai:()=>pickerSheet('',true),loadmodels:()=>{ST.models=null;pickerSheet('',true)},
+  pickmode:el=>{ST.pickFree=!!el.dataset.free;store.set('lms.pickFree',ST.pickFree);pickerSheet('',true)},
+  addai:el=>{if(ST.draft.C.length>=8)return toast('Eight contestants is the limit');const id=el.dataset.id;ST.draft.C.push({kind:'ai',model:id,guard:false});
+    let msg='Added '+labelOf({kind:'ai',model:id});
+    if(isFree(id)&&(+ST.draft.S.every||1)<4){ST.draft.S.every=4;msg+='. Decisions set to every 4 weeks to fit the free daily limit'}
+    saveDraft();closeSheet();renderNew();toast(msg);if(isFree(id)&&ST.key&&!ST.quota)freeQuota().then(()=>{const e=$('#est');if(e)e.innerHTML=estimate()})},
   addbot:el=>{if(ST.draft.C.length>=8)return toast('Eight contestants is the limit');ST.draft.C.push({kind:'bot',model:el.dataset.k,guard:false});saveDraft();renderNew()},
   addyou:()=>{if(ST.draft.C.length>=8)return toast('Eight contestants is the limit');ST.draft.C.push({kind:'you',model:'you',guard:false});saveDraft();renderNew()},
   rm:el=>{ST.draft.C.splice(+el.dataset.i,1);saveDraft();renderNew()},
@@ -530,7 +561,8 @@ const ACT={
       if(r.status===404)r=await fetch('https://openrouter.ai/api/v1/credits',h);const j=await r.json().catch(()=>null);
       if(!r.ok)throw new Error(r.status===401?'OpenRouter rejected that key':'Error '+r.status);
       const d=j&&j.data||{};const left=d.limit_remaining!=null?d.limit_remaining:d.total_credits!=null?d.total_credits-(d.total_usage||0):null;
-      toast(`Key works${left!=null?` · ${c$(left)} of credit left`:d.usage!=null?` · used ${c$(d.usage)} so far`:''}`)}
+      const fq=d.free_model_daily_requests;if(fq)ST.quota={...fq,at:Date.now()};
+      toast(`Key works${fq?` · ${fq.remaining} of ${fq.limit} free requests left today`:''}${left!=null&&left>0?` · ${c$(left)} of credit`:''}`);const e=$('#est');if(e)e.innerHTML=estimate()}
     catch(e){toast(e.message==='Failed to fetch'?'Could not reach OpenRouter':e.message)}},
   create:()=>{const d=ST.draft;if(!d.C.length)return;
     if(d.C.some(c=>c.kind==='ai')&&!ST.key){toast('Add your OpenRouter key to race AI models');$('#key').focus();return}

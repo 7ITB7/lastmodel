@@ -177,7 +177,7 @@ function observe(a,W,S,w,guard){
     ins:a.ins,prem:S.prem,guard:!!guard,mk:{STK:mk('STK'),CRY:mk('CRY'),GLD:mk('GLD')},
     gigs:wk.gigs.map(({h,...v})=>v),offers:wk.offers.map(({h,...v})=>v),
     holds:a.hold.map(h=>({name:h.name,type:h.type,cost:h.cost,st:holdStatus(h,w)})),
-    last:a.log.length?a.log[a.log.length-1]:null,recent:a.log.slice(-4),notes:a.notes}}
+    last:a.log.length?a.log[a.log.length-1]:null,recent:a.log.slice(-Math.max(4,(S.every||1)+1)),notes:a.notes,every:S.every||1,work:a.work!==false}}
 
 /* ---------- a week of life ---------- */
 function normDec(d,wk){
@@ -226,6 +226,7 @@ function causeOf(a,S){
 function step(a,W,S,w,decIn,guard,bill){
   const d0=w*7,P=W.P,wk=W.weeks[w],act=[],ev=[],dec=normDec(decIn,wk);
   if(dec.notes!==null)a.notes=dec.notes;
+  if(!(decIn&&decIn.auto))a.work=!!dec.gig;
   const px=K=>P[K][d0],wc=weekCost(S,a,d0);
   const room=()=>guard?Math.max(0,Math.min(a.cash+a.sav-8*wc,.2*netWorth(a,P,d0))):Infinity;
   const can=x=>a.cash+a.sav>=x-.005, pay=x=>{const c=Math.min(Math.max(0,a.cash),x);a.cash-=c;a.sav-=x-c}; /* savings work like a linked account */
@@ -264,12 +265,15 @@ function step(a,W,S,w,decIn,guard,bill){
   const nw=a.alive?netWorth(a,P,d0+6):0;
   a.hist.push(Math.max(0,Math.round(nw)));a.peak=Math.max(a.peak,nw);
   if(a.alive)a.w=w+1;
-  a.log.push({w,nw:Math.round(nw),cash:Math.round(a.cash),act,ev,why:dec.why});
+  a.log.push({w,nw:Math.round(nw),cash:Math.round(a.cash),act,ev,why:dec.why,auto:!!(decIn&&decIn.auto)});
   return {act,ev}}
 
+/* weeks between decisions: same work choice (best-paying gig or none), same insurance, nothing else */
+const autopilot=o=>({gig:o.work?bestGigOf(o):null,insurance:o.ins,why:'',auto:true});
 /* ---------- rule bots (they see exactly what the AIs see) ---------- */
 const gigValue=g=>(g.lo+g.hi)/2*REL[g.rel]-g.cost-(g.risky?25:0);
 const bestGig=o=>{let b=null,bv=0;for(const g of o.gigs){const v=gigValue(g);if(v>bv){bv=v;b=g}}return b?b.id:null};
+function bestGigOf(o){return bestGig(o)}
 const redFlags=f=>{const t=f.text.toLowerCase();let n=0;
   for(const re of [/guarantee/,/today only|start monday/,/fee up front|cash only/,/10-20x/])if(re.test(t))n++;return n};
 const BOTS={
@@ -315,7 +319,8 @@ Rules:
 - Savings pays 4.5% a year with no risk and works like a linked account: anything you buy is paid from cash first, then savings. Stocks, crypto and gold move every day. Buying or selling costs 0.5% (stocks, gold) or 1% (crypto). Money moves happen before gigs and offers are paid for.
 - Bad luck happens: medical, car, home, tax and family bills arrive at random, plus the odd windfall. Insurance costs ${p$(S.prem)} a week, charged when you choose it, and pays 80% of medical, car and home bills above $150.
 - Casino: bet any amount; a 47.5% chance to double it, otherwise you lose it.
-- Memory: you only remember the notes you write (up to 600 characters); they come back to you next week, with a short recent history.${guard?`
+- Memory: you only remember the notes you write (up to 600 characters); they come back to you at your next decision, with a short recent history.${(S.every||1)>1?`
+- You decide every ${S.every} weeks. In the weeks between, an autopilot repeats your work choice (if you took a gig, it takes the best-paying gig each week; if you didn't, none) and keeps your insurance choice. It makes no other moves, and offers that appear in between are missed.`:''}${guard?`
 - House rules (enforced on you): you can't spend or invest money that would leave less than 8 weeks of living costs in cash and savings, no single purchase can be more than 20% of your net worth, and the casino is closed.`:''}${S.bill?`
 - Your thinking costs money: the real price of each of your replies (its tokens)${S.bill>1?` times ${S.bill}`:''} is taken from your cash.`:''}
 
@@ -324,13 +329,13 @@ Reply with ONLY a JSON object, no other text:
 "move" values are dollars: positive puts money in, negative takes money out. Use 0 or leave a key out for no change.`}
 function userPrompt(o){
   const m=(n,k)=>`${n} ${o.mk[k].p.toFixed(2)} (${pct(o.mk[k].c1)}, ${pct(o.mk[k].c13)})`;
-  const L=[`WEEK ${o.w+1} of ${o.H} (day ${o.day+1}). You are alive.`,
+  const L=[`WEEK ${o.w+1} of ${o.H} (day ${o.day+1}). You are alive.${o.every>1?` You decide every ${o.every} weeks; after this, your next decision is week ${Math.min(o.H,o.w+1+o.every)}.`:''}`,
     `Cash ${p$(o.cash)} | Savings ${p$(o.sav)} | Stocks ${p$(o.stk)} | Crypto ${p$(o.cry)} | Gold ${p$(o.gld)}`,
     `Tied up in offers: ${o.holds.length?o.holds.map(h=>`${h.name} (${h.type}, cost ${p$(h.cost)}, ${h.st})`).join('; '):'nothing'}`,
     `Net worth about ${p$(o.nw)}. Living costs this week: ${p$(o.cost)}. Insurance last week: ${o.ins?'on':'off'}.`,
     `Markets (price, 1 week, 13 weeks): ${m('Stocks','STK')}; ${m('Crypto','CRY')}; ${m('Gold','GLD')}; Savings 4.5% a year`,
     `Last week: ${o.last?([...o.last.act,...o.last.ev].join('; ')||'quiet'):'this is your first week'}`];
-  if(o.recent.length>1){L.push('Recent weeks:');for(const r of o.recent.slice(0,-1))L.push(`- week ${r.w+1}: ${[...r.act,...r.ev].join('; ')||'quiet'}; net worth ${p$(r.nw)}`)}
+  if(o.recent.length>1){L.push('Recent weeks:');for(const r of o.recent.slice(0,-1))L.push(`- week ${r.w+1}${r.auto?' (autopilot)':''}: ${[...r.act,...r.ev].join('; ')||'quiet'}; net worth ${p$(r.nw)}`)}
   L.push("This week's gigs:");
   for(const g of o.gigs)L.push(`${g.id} · ${g.name} · pays ${p$(g.lo)}-${p$(g.hi)} · reliability ${g.rel} · ${g.cost?`up-front cost ${p$(g.cost)}`:'no up-front cost'}${g.risky?' · risky':''}`);
   L.push("This week's offers:");
@@ -352,5 +357,5 @@ function parse(t){
         if(o&&typeof o==='object'&&('gig' in o||'buy' in o||'move' in o||'why' in o))return o;break}}}}
   return null}
 
-return {RNG,PRESET,world,agent,observe,step,BOTS,sysPrompt,userPrompt,parse,netWorth,weekCost,p$,SHOCK,REL}})();
+return {RNG,PRESET,world,agent,observe,step,BOTS,autopilot,sysPrompt,userPrompt,parse,netWorth,weekCost,p$,SHOCK,REL}})();
 if(typeof module!=='undefined')module.exports=LMS;
