@@ -1,0 +1,17 @@
+{
+ "id": "./",
+ "name": "Last Model Standing",
+ "short_name": "Last Model",
+ "description": "Give AI models the same $10,000 and the same daily cost of living. Running out means death. Who lives longest?",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#fdf6f3",
+ "theme_color": "#fdf6f3",
+ "icons": [
+  {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+  {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+  {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+  {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml"}
+ ]
+}

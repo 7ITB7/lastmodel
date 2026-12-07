@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Last Model Standing</title>
+<meta name="description" content="Give AI models the same $10,000 and the same daily cost of living. Running out means death. Who lives longest?">
+<meta name="theme-color" content="#fdf6f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1112" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+/* VOICE  dry, clinical, a little grim: a hospital chart for money
+   IDEA   ECG paper. Each contestant's net worth is a trace; dying is a flatline
+   PICTURE the lifelines strip, full width, at the top of the race
+   COLOUR salmon grid paper, black ink, one red for death (a dark monitor at night)
+   LAYOUT one column for one thumb: strip, the field, sheets for detail */
+:root{color-scheme:light dark;--paper:#fdf6f3;--paper2:#f9ece8;--card:#fffdfc;--ink:#1c1717;--dim:#6e6260;--line:#ead6d0;
+  --g1:#f7d9d2;--g2:#efb6aa;--red:#cf1f39;--ok:#127a4e;--inv:#fdf6f3;--sh:0 1px 0 rgba(60,20,10,.05),0 6px 18px -10px rgba(60,20,10,.25)}
+@media (prefers-color-scheme:dark){:root{--paper:#0c1011;--paper2:#10171a;--card:#141c1f;--ink:#e8f0ee;--dim:#92a29f;--line:#223034;
+  --g1:#11211e;--g2:#1a342f;--red:#ff4f66;--ok:#47d49b;--inv:#0c1011;--sh:0 1px 0 rgba(0,0,0,.3),0 8px 22px -12px rgba(0,0,0,.7)}}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;
+  padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+a{color:inherit}
+.num,.pv b,.st b{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;
+  background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top .logo{width:30px;height:30px;flex:none}
+.top .ttl{flex:1;line-height:1.15}
+.top .ttl b{display:block;font-size:17px;letter-spacing:-.01em}
+.top .ttl span{font-size:12.5px;color:var(--dim)}
+.ib{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:18px;flex:none}
+main{max-width:760px;margin:0 auto;padding:16px 16px 24px}
+.view{display:none}.view.on{display:block}
+h1{font-size:clamp(26px,7vw,34px);line-height:1.08;margin:6px 0 6px;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:18px;margin:26px 0 10px;letter-spacing:-.01em}
+h2 small{font-weight:400;color:var(--dim);font-size:14px}
+.meta,.lead{color:var(--dim);margin:0 0 14px;font-size:14.5px}
+.note{color:var(--dim);font-size:13.5px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{min-height:44px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:15px;display:inline-flex;align-items:center;gap:8px;box-shadow:var(--sh)}
+.btn.pri{background:var(--ink);color:var(--inv);border-color:var(--ink)}
+.btn.red{color:var(--red)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn svg{width:16px;height:16px}
+.btn.wide{width:100%;justify-content:center;font-size:16px;min-height:52px}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--red) 55%,transparent);outline-offset:2px}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);
+  border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
+.tabs button{border:0;background:none;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;color:var(--dim);border-radius:12px}
+.tabs button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tabs button.on{color:var(--ink);font-weight:700}
+.tabs button.on svg{stroke:var(--red)}
+.tabs .dot{position:absolute;margin:-26px 0 0 22px;width:8px;height:8px;border-radius:50%;background:var(--red)}
+</style>
+<header class="top">
+  <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--ink)"/><path d="M3 18h6l2-6 3 12 3-15 2 9h4" fill="none" stroke="var(--inv)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M23 18h6" stroke="var(--red)" stroke-width="2.2" stroke-linecap="round"/></svg>
+  <div class="ttl"><b>Last Model Standing</b><span id="sub">Same $10,000. Same world. Running out means death.</span></div>
+  <button class="ib" data-act="help" aria-label="How it works">?</button>
+</header>
+
+<main>
+<style>
+.strip{position:relative;height:clamp(230px,46vw,330px);border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--paper2);box-shadow:var(--sh)}
+.strip canvas{position:absolute;inset:0;width:100%;height:100%}
+.field{display:grid;gap:10px;margin-top:14px}
+.pt{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:4px 12px;align-items:center;text-align:left;width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);box-shadow:var(--sh)}
+.pt .sw{width:12px;height:12px;border-radius:3px;background:var(--c)}
+.pt .pm b{display:block;font-size:16px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt .pm small,.pt .pv small{color:var(--dim);font-size:12.5px;white-space:nowrap}
+.pt .pv{text-align:right}.pt .pv b{display:block;font-size:17px;white-space:nowrap}
+.pt .ln{grid-column:2/4;display:flex;align-items:center;gap:10px;min-height:22px}
+.pt .why{font-size:13.5px;color:var(--dim);font-style:italic;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.beat{width:46px;height:18px;flex:none}
+.beat path{fill:none;stroke:var(--c);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:60;animation:beat 1.4s linear infinite}
+@keyframes beat{from{stroke-dashoffset:60}to{stroke-dashoffset:-60}}
+.pt.dead{background:color-mix(in srgb,var(--card) 70%,var(--paper))}
+.pt.dead .pm b{color:var(--dim)}
+.pt.dead .beat path{stroke:var(--red);animation:none;stroke-dasharray:none}
+.pt .pv b.rip{color:var(--red);font-size:15px}
+.tag{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--dim);margin-left:4px;font-weight:600;vertical-align:1px}
+.tag.rules{border-color:var(--ink);color:var(--ink)}
+.sec-lbl{margin:20px 0 4px;font-size:13px;color:var(--dim);font-weight:700}
+.empty{text-align:center;padding:8px 0 4px}
+.empty p{color:var(--dim);max-width:460px;margin:8px auto 18px}
+.stall{color:var(--red);font-size:13px;font-style:normal}
+</style>
+<section id="v-race" class="view on" aria-live="polite"></section>
+
+<style>
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:var(--sh)}
+.form{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.form label{display:grid;gap:4px;font-size:13.5px;color:var(--dim);font-weight:600}
+.form label.full{grid-column:1/-1}
+input[type=text],input[type=number],input[type=password],input[type=search],select,textarea{width:100%;min-height:46px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--paper);font-size:16px}
+.roster{display:grid;gap:8px}
+.chip{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+.chip .sw{width:12px;height:12px;border-radius:3px;background:var(--c);flex:none}
+.chip .nm{flex:1;line-height:1.25}.chip .nm small{display:block;color:var(--dim);font-size:12px}
+.chip button{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--paper);padding:0 10px;font-size:13px;font-weight:600}
+.chip button.on{background:var(--ink);color:var(--inv);border-color:var(--ink)}
+.chip button.x{width:40px;padding:0;font-size:18px}
+.adds{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.adds .btn{box-shadow:none;font-size:14px;min-height:42px;padding:8px 12px}
+.est{margin:18px 0 12px;padding:12px 14px;border-left:3px solid var(--red);background:var(--card);border-radius:0 12px 12px 0;font-size:14.5px}
+@media (max-width:420px){.form{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="v-new" class="view"></section>
+
+<style>
+.st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.st div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.st small{display:block;color:var(--dim);font-size:12px}
+.st b{font-size:16px}
+.st .big{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline}
+.st .big b{font-size:24px}
+.opt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:8px}
+.opt input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--ink)}
+.opt b{display:block;line-height:1.3}
+.opt span{display:block;color:var(--dim);font-size:13.5px;line-height:1.4}
+.opt.sel{border-color:var(--ink)}
+.opt span.tag{display:inline-block;margin-left:6px}
+.mv{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
+.mv small{display:block;color:var(--dim);font-size:12.5px}
+.mv .q{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.mv .q button{min-height:36px;border-radius:9px;border:1px solid var(--line);background:var(--paper);font-size:13px;padding:0 10px}
+.evs{margin:10px 0 0;padding:0;list-style:none;font-size:14px}
+.evs li{padding:3px 0 3px 14px;position:relative}
+.evs li::before{content:"";position:absolute;left:0;top:11px;width:6px;height:6px;border-radius:50%;background:var(--dim)}
+.sticky-go{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom));display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-top:18px}
+</style>
+<section id="v-you" class="view"></section>
+
+<style>
+.past{display:grid;gap:8px}
+.past .card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+.past b{display:block}.past small{color:var(--dim)}
+</style>
+<section id="v-past" class="view"></section>
+</main>
+
+<nav class="tabs" aria-label="Sections">
+  <button data-act="tab" data-t="race" class="on"><svg viewBox="0 0 24 24"><path d="M2 13h4l2-6 4 12 3-9 2 3h5"/></svg>Race</button>
+  <button data-act="tab" data-t="new"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>New race</button>
+  <button data-act="tab" data-t="you"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>You</button>
+  <button data-act="tab" data-t="past"><svg viewBox="0 0 24 24"><path d="M7 21V9a5 5 0 0 1 10 0v12M5 21h14M12 10v5M10 12h4"/></svg>Past</button>
+</nav>
+
+<style>
+.scrim{position:fixed;inset:0;z-index:40;background:rgba(20,10,8,.42);opacity:0;pointer-events:none;transition:opacity .2s}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;max-height:90dvh;display:flex;flex-direction:column;background:var(--paper);border-radius:18px 18px 0 0;
+  transform:translateY(105%);transition:transform .25s ease;max-width:760px;margin:0 auto;box-shadow:0 -10px 40px rgba(0,0,0,.25)}
+.sheet.on{transform:none}
+.sh-h{display:flex;align-items:center;gap:10px;padding:12px 12px 10px 18px;border-bottom:1px solid var(--line)}
+.sh-h b{flex:1;font-size:18px;line-height:1.2}
+.sh-b{overflow:auto;padding:14px 18px calc(24px + env(safe-area-inset-bottom))}
+.sh-b h3{font-size:15px;margin:18px 0 6px}
+.lg{list-style:none;margin:0;padding:0}
+.lg li{padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.lg li b{font-size:14px}
+.lg .w{display:flex;justify-content:space-between;color:var(--dim);font-size:12.5px;font-weight:700}
+.lg i{display:block;color:var(--dim);margin-top:3px}
+.cause{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--red) 12%,var(--card));color:var(--ink);border:1px solid color-mix(in srgb,var(--red) 35%,transparent);font-size:14.5px}
+pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:300px;overflow:auto}
+.mlist{display:grid;gap:8px;margin-top:10px}
+.mcard{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.mcard small{display:block;color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.help p,.help li{font-size:14.5px}.help ul{padding-left:18px}
+#toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translate(-50%,-12px);z-index:50;background:var(--ink);color:var(--inv);
+  padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;max-width:88vw;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+<div class="scrim" data-act="shclose"></div>
+<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t"><div class="sh-h"><b id="sh-t"></b><button class="ib" data-act="shclose" aria-label="Close">×</button></div><div class="sh-b" id="sh-b"></div></div>
+<div id="toast" role="status"></div>
+
+<script src="engine.js"></script>
+<script>
+'use strict';
+{
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f$=x=>{x=Math.round(x||0);return (x<0?'−$':'$')+Math.abs(x).toLocaleString('en-US')};
+const k$=v=>v>=1e6?'$'+(v/1e6).toFixed(v>=1e7?0:1)+'M':v>=1e3?'$'+(v/1e3).toFixed(v>=1e4?0:1)+'k':'$'+Math.round(v);
+const c$=v=>v<.01?'$'+v.toFixed(4):v<10?'$'+v.toFixed(2):f$(v);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const COL=['#1f4fd1','#c2410c','#0f766e','#7c3aed','#be185d','#15803d','#a16207','#475569'];
+const COLD=['#82a6ff','#ff9b63','#4fd1c5','#b794f6','#f687b3','#68d391','#f6d55c','#a0aec0'];
+const dark=()=>matchMedia('(prefers-color-scheme: dark)').matches;
+const colorOf=i=>(dark()?COLD:COL)[i%8];
+const DEF={cash:10000,burn:40,infl:.03,years:5,preset:'real',prem:60,bill:1,effort:'low',budget:5};
+const seedNew=()=>{const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=A[Math.floor(Math.random()*A.length)];return s};
+const ST={tab:'race',race:null,W:null,running:false,key:store.get('lms.key',''),models:store.get('lms.models',null),
+  draft:store.get('lms.draft',null),you:null,showLog:60};
+if(!ST.draft)ST.draft={S:{...DEF,seed:seedNew()},C:[{kind:'bot',model:'steady',guard:false},{kind:'bot',model:'grinder',guard:false},{kind:'bot',model:'yolo',guard:false}]};
+
+/* ---------- small helpers ---------- */
+let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2800)}
+function openSheet(title,html){$('#sh-t').textContent=title;$('#sh-b').innerHTML=html;$('#sh-b').scrollTop=0;$('.sheet').classList.add('on');$('.scrim').classList.add('on')}
+function closeSheet(){$('.sheet').classList.remove('on');$('.scrim').classList.remove('on')}
+const modelInfo=id=>ST.models&&ST.models.list.find(m=>m.id===id);
+const shortName=n=>String(n||'').replace(/^[^:]{1,30}:\s*/,'');
+function labelOf(c){if(c.kind==='bot')return LMS.BOTS[c.model].label;if(c.kind==='you')return 'You';const m=modelInfo(c.model);return m?shortName(m.name):c.model.split('/').pop()}
+function kindTag(c){return c.kind==='ai'?'AI':c.kind==='bot'?'Bot':'Human'}
+const daysAlive=(c,R)=>c.a.alive?c.a.w*7:c.a.dDay+1;
+const ageText=days=>days<60?`${days} days`:days<730?`${(days/30.44).toFixed(days<365?0:1)} months`:`${(days/365.25).toFixed(1)} years`;
+const nwOf=c=>c.a.hist[c.a.hist.length-1]||0;
+function ranked(R){return [...R.C].sort((x,y)=>(daysAlive(y)-daysAlive(x))||(y.a.alive-x.a.alive)||(nwOf(y)-nwOf(x)))}
+function finished(c,R){return !c.a.alive||c.a.w>=ST.W.H}
+
+/* ---------- races: make, save, load ---------- */
+function makeRace(d){
+  const S={...d.S,cash:+d.S.cash,burn:+d.S.burn,years:+d.S.years,bill:+d.S.bill,budget:+d.S.budget,prem:Math.round(60*(+d.S.burn)/40)};
+  const C=d.C.map((c,i)=>({kind:c.kind,model:c.model,guard:!!c.guard,id:i,label:labelOf(c),a:LMS.agent(S),stall:'',last:''}));
+  return {id:'r'+Date.now().toString(36),at:Date.now(),S,C,spent:0,status:'ready'}}
+function useRace(R){ST.race=R;ST.W=LMS.world(R.S);ST.you=null;ST.showLog=60;store.set('lms.cur',R.id)}
+let saveT=0;
+function saveRace(now){const R=ST.race;if(!R)return;clearTimeout(saveT);
+  const go=()=>{let ok=store.set('lms.r.'+R.id,R);
+    if(!ok){const idx=store.get('lms.idx',[]);for(const x of idx.slice().reverse()){if(x.id===R.id)continue;store.del('lms.r.'+x.id);ok=store.set('lms.r.'+R.id,R);if(ok){toast('Phone storage was full: removed your oldest race');break}}}
+    const idx=store.get('lms.idx',[]).filter(x=>x.id!==R.id);idx.unshift({id:R.id,at:R.at,sum:summary(R)});store.set('lms.idx',idx.slice(0,25))};
+  if(now)go();else saveT=setTimeout(go,800)}
+function summary(R){const r=ranked(R),top=r[0];
+  return {n:R.C.length,status:R.status,top:top?top.label:'',days:top?daysAlive(top):0,seed:R.S.seed,years:R.S.years,preset:R.S.preset,
+    names:R.C.map(c=>c.label).join(', ')}}
+
+/* ---------- the race loop ---------- */
+const SEM={n:0,q:[]};
+const acquire=()=>new Promise(r=>{if(SEM.n<3){SEM.n++;r()}else SEM.q.push(r)});
+const release=()=>{const r=SEM.q.shift();if(r)r();else SEM.n--};
+async function callOR(model,sys,usr,S){
+  if(!ST.key)throw Object.assign(new Error('Add your OpenRouter key in New race'),{fatal:true});
+  const body={model,messages:[{role:'system',content:sys},{role:'user',content:usr}],max_tokens:{low:3000,medium:6000,high:12000}[S.effort]||3000,
+    reasoning:{effort:S.effort}};
+  const post=()=>fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',
+    headers:{Authorization:'Bearer '+ST.key,'Content-Type':'application/json','X-Title':'Last Model Standing'},body:JSON.stringify(body)});
+  let r=await post(),j=null;try{j=await r.json()}catch(e){}
+  if(r.status===400&&body.reasoning&&/reason/i.test(JSON.stringify(j||''))){delete body.reasoning;r=await post();j=null;try{j=await r.json()}catch(e){}}
+  if(r.status===401)throw Object.assign(new Error('OpenRouter rejected the key'),{fatal:true});
+  if(r.status===402)throw Object.assign(new Error('Your OpenRouter credit ran out'),{fatal:true});
+  if(!r.ok||!j||j.error)throw new Error((j&&j.error&&j.error.message)||('Error '+r.status));
+  const msg=j.choices&&j.choices[0]&&j.choices[0].message;let text=msg?msg.content:'';
+  if(Array.isArray(text))text=text.map(p=>p.text||'').join('');
+  const u=j.usage||{},pi=u.prompt_tokens||0,po=u.completion_tokens||0,m=modelInfo(model);
+  const usd=typeof u.cost==='number'?u.cost:m?pi*m.pp+po*m.cp:0;
+  return {text:String(text||''),pi,po,usd}}
+async function aiDecide(c,o,R){
+  const sys=LMS.sysPrompt(R.S,ST.W.H,c.guard),usr=LMS.userPrompt(o);let err='';
+  for(let k=0;k<3;k++){
+    if(R.spent>=R.S.budget){stopAll(`Hit your ${f$(R.S.budget)} spending limit. Raise it in New race to keep going.`);return null}
+    await acquire();let res=null;
+    try{res=await callOR(c.model,sys,usr+(k?'\n\nReply with ONLY the JSON object.':''),R.S)}
+    catch(e){err=e.message||'Network error';if(e.fatal){release();stopAll(err);return null}}
+    release();
+    if(res){R.spent+=res.usd;c.a.tok.i+=res.pi;c.a.tok.o+=res.po;c.a.tok.usd+=res.usd;c.last=res.text.slice(0,2000);
+      const dec=LMS.parse(res.text);if(dec){c.a.fails=0;return {dec,usd:res.usd}}err="The reply wasn't the JSON it was asked for"}
+    await sleep(1200*(k+1))}
+  c.a.fails++;if(c.a.fails>=4){c.stall=err;return null}
+  return {dec:{why:`(missed a turn: ${err})`},usd:0}}
+async function runOne(c,R){
+  while(ST.running&&ST.race===R&&c.a.alive&&c.a.w<ST.W.H&&!c.stall){
+    const w=c.a.w,o=LMS.observe(c.a,ST.W,R.S,w,c.guard);let dec,bill=0;
+    if(c.kind==='bot'){dec=LMS.BOTS[c.model].f(o,R.S);await sleep(45)}
+    else{const r=await aiDecide(c,o,R);if(!r)break;dec=r.dec;bill=R.S.bill*r.usd}
+    if(ST.race!==R)return;
+    LMS.step(c.a,ST.W,R.S,w,dec,c.guard,bill);
+    saveRace();draw()}}
+async function startRace(){
+  const R=ST.race;if(!R||ST.running)return;
+  if(R.C.some(c=>c.kind==='ai'&&!finished(c,R))&&!ST.key){toast('Add your OpenRouter key in New race first');setTab('new');return}
+  for(const c of R.C)if(c.stall){c.stall='';c.a.fails=0}
+  ST.running=true;R.status='running';draw(true);
+  await Promise.allSettled(R.C.filter(c=>c.kind!=='you').map(c=>runOne(c,R)));
+  if(ST.race!==R)return;
+  ST.running=false;
+  R.status=R.C.every(c=>c.kind==='you'||finished(c,R))?'done':'paused';
+  if(R.status==='done'){const w=ranked(R).filter(c=>c.kind!=='you'||finished(c,R))[0];if(w)toast(`${w.label} is the last model standing`)}
+  saveRace(true);draw(true)}
+function stopAll(msg){ST.running=false;if(msg)toast(msg)}
+
+/* ---------- drawing the race ---------- */
+let drawT=0;
+function draw(now){if(now){cancelAnimationFrame(drawT);drawT=0;paint()}else if(!drawT)drawT=requestAnimationFrame(()=>{drawT=0;paint()})}
+function paint(){renderHeader();if(ST.tab==='race')renderRace();if(ST.tab==='you')renderYou();if($('.sheet.on')&&ST.sheetAgent!=null)agentSheet(ST.sheetAgent,true)}
+function renderHeader(){const R=ST.race;$('#sub').textContent=R?`${f$(R.S.cash)} · ${f$(R.S.burn)}/day · ${LMS.PRESET[R.S.preset].label} · world ${R.S.seed}`:'Same $10,000. Same world. Running out means death.';
+  const you=R&&R.C.find(c=>c.kind==='you');const t=$('.tabs [data-t=you]');let d=t.querySelector('.dot');
+  if(you&&you.a.alive&&you.a.w<ST.W.H){if(!d)t.insertAdjacentHTML('beforeend','<span class="dot"></span>')}else if(d)d.remove()}
+function headline(R){
+  const live=R.C.filter(c=>c.a.alive),r=ranked(R),top=r[0],you=R.C.find(c=>c.kind==='you'),best=r.find(c=>c.kind!=='you');
+  const life=c=>c.a.alive&&c.a.w>=ST.W.H?`all ${R.S.years} year${R.S.years>1?'s':''}`:ageText(daysAlive(c));
+  if(R.status==='ready')return `${R.C.length} contestant${R.C.length>1?'s':''}, one world. Who lives longest?`;
+  if(R.status==='done'&&you&&you.a.alive&&you.a.w<ST.W.H&&best)return `${best.label} lasted ${life(best)}. Can you beat it?`;
+  const tied=r.filter(c=>daysAlive(c)===daysAlive(top)&&!c.a.alive&&!top.a.alive);
+  const who=tied.length>1?tied.slice(0,-1).map(c=>c.label).join(', ')+' and '+tied[tied.length-1].label:top.label;
+  if(R.status==='done')return top.a.alive?`${top.label} outlived everyone: ${life(top)}, ${k$(nwOf(top))}`:`${who} ${tied.length>1?'tied':'lasted longest'}: ${life(top)}`;
+  if(!live.length)return `Everyone has flatlined. ${who} lasted longest.`;
+  if(!top.a.alive)return `${who} lasted longest so far (${life(top)}); ${live.length} of ${R.C.length} still alive`;
+  return `${top.label} leads; ${live.length} of ${R.C.length} still alive`}
+function renderRace(){
+  const R=ST.race,v=$('#v-race');
+  if(!R){v.innerHTML=`<div class="empty"><h1>Who lives longest on $10,000?</h1>
+    <div class="strip" style="margin:14px 0"><canvas id="cv"></canvas></div>
+    <p>Every contestant gets the same money, the same daily cost of living and the same world: the same prices, job offers, scams and bad luck. Only their choices differ. Hit $0 and you flatline.</p>
+    <div class="row" style="justify-content:center"><button class="btn pri" data-act="quick">Quick race with the bots</button><button class="btn" data-act="tab" data-t="new">Set up a race</button></div>
+    <p class="note" style="margin-top:14px">The quick race needs no key. Racing AI models needs an OpenRouter key.</p></div>`;
+    paintChart();return}
+  const wk=Math.max(...R.C.map(c=>c.a.w)),spent=R.C.some(c=>c.kind==='ai')?` · AI cost so far ${c$(R.spent)}`:'';
+  const live=ranked(R).filter(c=>c.a.alive),dead=ranked(R).filter(c=>!c.a.alive);
+  const card=c=>{const a=c.a,d=!a.alive,why=a.log.length?a.log[a.log.length-1].why:'';
+    const val=d?`<b class="rip">Died day ${a.dDay+1}</b><small>${ageText(a.dDay+1)}</small>`:`<b>${f$(nwOf(c))}</b><small>${a.w>=ST.W.H?'made it':'week '+(a.w+1)}</small>`;
+    const line=c.stall?`<span class="stall">Stalled: ${esc(c.stall)}. Tap Start to retry.</span>`:d?`<span class="why">${esc(a.cause)}</span>`:`<span class="why">${why?'“'+esc(why)+'”':(c.kind==='you'?'Your move: open the You tab.':'Waiting to start')}</span>`;
+    return `<button class="pt${d?' dead':''}" style="--c:${colorOf(c.id)}" data-act="agent" data-i="${c.id}">
+      <span class="sw"></span><span class="pm"><b>${esc(c.label)}</b><small>${kindTag(c)}${c.guard?' · house rules':''}${c.kind==='ai'&&a.tok.usd?` · ${c$(a.tok.usd)}`:''}</small></span>
+      <span class="pv">${val}</span>
+      <span class="ln"><svg class="beat" viewBox="0 0 46 18" aria-hidden="true"><path d="${d?'M1 9H45':'M1 10H14L17 3L21 16L24 9H45'}"/></svg>${line}</span></button>`};
+  const ctl=R.status==='done'?`<button class="btn pri" data-act="rematch">Rematch, same world</button><button class="btn" data-act="rematch" data-new="1">Same field, new world</button>`
+    :ST.running?`<button class="btn" data-act="pause"><svg viewBox="0 0 16 16"><path d="M4 2h3v12H4zM9 2h3v12H9z" fill="currentColor"/></svg>Pause</button>`
+    :`<button class="btn pri" data-act="start"><svg viewBox="0 0 16 16"><path d="M4 2l10 6-10 6z" fill="currentColor"/></svg>${R.status==='ready'?'Start the race':'Keep going'}</button>`;
+  v.innerHTML=`<h1>${esc(headline(R))}</h1>
+    <p class="meta">Week ${Math.min(wk+1,ST.W.H)} of ${ST.W.H} · ${R.C.length} contestants${spent}</p>
+    <div class="row" style="margin-bottom:12px">${ctl}</div>
+    <div class="strip"><canvas id="cv" role="img" aria-label="Net worth of each contestant over time"></canvas></div>
+    <div class="field">${live.map(card).join('')}${dead.length?`<div class="sec-lbl">Flatlined</div>${dead.map(card).join('')}`:''}</div>`;
+  paintChart()}
+function paintChart(){
+  const cv=$('#cv');if(!cv)return;const W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
+  const dpr=Math.min(3,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;const x=cv.getContext('2d');x.scale(dpr,dpr);
+  const css=getComputedStyle(document.documentElement),g1=css.getPropertyValue('--g1'),g2=css.getPropertyValue('--g2'),red=css.getPropertyValue('--red'),dim=css.getPropertyValue('--dim');
+  x.clearRect(0,0,W,H);
+  for(let i=0;i<=W;i+=8){x.fillStyle=i%40?g1:g2;x.fillRect(i,0,i%40?1:1.2,H)}
+  for(let j=H;j>=0;j-=8){x.fillStyle=(H-j)%40?g1:g2;x.fillRect(0,j,W,(H-j)%40?1:1.2)}
+  const R=ST.race,L=36,T=12,B=22,Rr=10,pw=W-L-Rr,ph=H-T-B;
+  if(!R){x.strokeStyle=css.getPropertyValue('--ink');x.lineWidth=2;x.beginPath();const y=H*.55;x.moveTo(0,y);
+    for(let i=0;i<W;i+=1){const p=i%120;let dy=0;if(i<W*.62){if(p>40&&p<46)dy=-30*(p-40)/6;else if(p>=46&&p<54)dy=-30+70*(p-46)/8;else if(p>=54&&p<60)dy=40-40*(p-54)/6}x.lineTo(i,y+dy*.6)}
+    x.stroke();x.strokeStyle=red;x.beginPath();x.moveTo(W*.62,y);x.lineTo(W,y);x.stroke();return}
+  const span=Math.max(26,...R.C.map(c=>c.a.hist.length-1));let top=R.S.cash;for(const c of R.C)for(const v of c.a.hist)if(v>top)top=v;top*=1.08;
+  const X=w=>L+pw*w/span,Y=v=>T+ph*(1-Math.sqrt(Math.max(0,v)/top));
+  x.font='11px system-ui,sans-serif';x.fillStyle=dim;x.textBaseline='middle';
+  const tk=[0,2500,5000,10000,20000,50000,100000,250000,1e6,1e7].filter(v=>v<=top);
+  for(const v of tk){const y=Y(v);x.fillText(v?k$(v):'$0',4,y);x.globalAlpha=.35;x.fillStyle=dim;x.fillRect(L,y,pw,1);x.globalAlpha=1}
+  x.textBaseline='alphabetic';const yrs=span>=104;const stepW=yrs?52:span>=40?13:4;
+  for(let w=stepW;w<=span;w+=stepW)x.fillText(yrs?`${w/52}y`:`${w}w`,X(w)-8,H-6);
+  x.strokeStyle=red;x.setLineDash([5,4]);x.lineWidth=1.4;x.beginPath();x.moveTo(L,Y(0)+.5);x.lineTo(L+pw,Y(0)+.5);x.stroke();x.setLineDash([]);
+  for(const c of R.C){const h=c.a.hist,col=colorOf(c.id);x.strokeStyle=col;x.lineWidth=c.kind==='bot'?1.6:2.4;x.lineJoin='round';x.beginPath();
+    h.forEach((v,w)=>w?x.lineTo(X(w),Y(v)):x.moveTo(X(w),Y(v)));x.stroke();
+    if(!c.a.alive){const w=h.length-1;x.globalAlpha=.55;x.beginPath();x.moveTo(X(w),Y(0));x.lineTo(L+pw,Y(0));x.stroke();x.globalAlpha=1;
+      const px=X(w),py=Y(0);x.strokeStyle=red;x.lineWidth=2.2;x.beginPath();x.moveTo(px-4,py-4);x.lineTo(px+4,py+4);x.moveTo(px+4,py-4);x.lineTo(px-4,py+4);x.stroke()}
+    else{x.fillStyle=col;x.beginPath();x.arc(X(h.length-1),Y(h[h.length-1]),3.2,0,7);x.fill()}}}
+new ResizeObserver(()=>paintChart()).observe(document.body);
+
+/* ---------- a contestant up close ---------- */
+function agentSheet(i,refresh){
+  const R=ST.race,c=R&&R.C[i];if(!c)return;ST.sheetAgent=i;const a=c.a;
+  const sb=$('#sh-b'),keep=refresh?sb.scrollTop:0;
+  const peak=Math.max(...a.hist),last=a.log.length?a.log[a.log.length-1]:null;
+  const logs=a.log.slice(-ST.showLog).reverse().map(l=>`<li><div class="w"><span>Week ${l.w+1}</span><span>${f$(l.nw)}</span></div>
+    ${[...l.act,...l.ev].map(esc).join(' · ')||'Quiet week'}${l.why?`<i>“${esc(l.why)}”</i>`:''}</li>`).join('');
+  const html=`<p class="meta" style="margin:0 0 10px">${kindTag(c)}${c.kind==='ai'?' · '+esc(c.model):''}${c.guard?' · house rules on':''}</p>
+    ${a.alive?'':`<div class="cause"><b>Flatlined on day ${a.dDay+1}</b> (${ageText(a.dDay+1)}). Cause: ${esc(a.cause)}.</div>`}
+    ${c.stall?`<div class="cause">Stalled: ${esc(c.stall)}</div>`:''}
+    <div class="st" style="margin-top:12px">
+      <div><small>Days alive</small><b>${daysAlive(c).toLocaleString()}</b></div>
+      <div><small>Peak worth</small><b>${k$(peak)}</b></div>
+      <div><small>${a.alive?'Worth now':'At death'}</small><b>${a.alive?k$(nwOf(c)):'$0'}</b></div>
+      ${c.kind==='ai'?`<div><small>Real AI cost</small><b>${c$(a.tok.usd)}</b></div><div><small>Tokens in/out</small><b>${(a.tok.i/1000).toFixed(0)}k / ${(a.tok.o/1000).toFixed(0)}k</b></div><div><small>Thinking bill</small><b>${c$(a.billed)}</b></div>`:''}
+    </div>
+    ${c.kind==='bot'?`<p class="note">${esc(LMS.BOTS[c.model].blurb)}</p>`:''}
+    ${last&&last.why?`<h3>Latest reasoning</h3><p style="margin:0">“${esc(last.why)}”</p>`:''}
+    ${a.notes?`<h3>Notes it keeps for itself</h3><p style="margin:0;white-space:pre-wrap">${esc(a.notes)}</p>`:''}
+    <h3>Week by week</h3>${logs?`<ul class="lg">${logs}</ul>`:'<p class="note">Nothing yet.</p>'}
+    ${a.log.length>ST.showLog?`<button class="btn" style="margin-top:10px" data-act="more">Show older weeks</button>`:''}
+    ${c.last?`<h3>Its last raw reply</h3><pre>${esc(c.last)}</pre>`:''}`;
+  if(refresh&&$('#sh-t').textContent===c.label){sb.innerHTML=html;sb.scrollTop=keep}else openSheet(c.label,html)}
+
+/* ---------- setting up a race ---------- */
+function renderNew(){
+  const d=ST.draft,S=d.S,v=$('#v-new'),hasAI=d.C.some(c=>c.kind==='ai');
+  const chip=(c,i)=>`<div class="chip" style="--c:${colorOf(i)}"><span class="sw"></span><span class="nm"><b>${esc(labelOf(c))}</b><small>${c.kind==='ai'?esc(c.model):c.kind==='bot'?esc(LMS.BOTS[c.model].blurb):'You play the same world, one week at a time.'}</small></span>
+    <button class="${c.guard?'on':''}" data-act="guard" data-i="${i}" aria-pressed="${c.guard}" title="House rules: keep 8 weeks of costs, no bet over 20% of net worth, no casino">Rules</button><button class="x" data-act="rm" data-i="${i}" aria-label="Remove">×</button></div>`;
+  const sel=(k,opts)=>`<select data-set="${k}">${opts.map(([val,l])=>`<option value="${val}"${String(S[k])===String(val)?' selected':''}>${l}</option>`).join('')}</select>`;
+  v.innerHTML=`<h1>New race</h1><p class="lead">Everyone gets the same world: same prices, offers, bills and luck. Only the choices differ.</p>
+  <h2>Contestants <small>${d.C.length} of 8</small></h2>
+  <div class="roster">${d.C.map(chip).join('')||'<p class="note">Add at least two.</p>'}</div>
+  <div class="adds"><button class="btn" data-act="pickai">+ AI model</button>${Object.entries(LMS.BOTS).map(([k,b])=>`<button class="btn" data-act="addbot" data-k="${k}">+ ${b.label}</button>`).join('')}<button class="btn" data-act="addyou"${d.C.some(c=>c.kind==='you')?' disabled':''}>+ You</button></div>
+  <p class="note"><b>Rules</b> turns on house rules for that contestant: keep 8 weeks of living costs, no single buy over 20% of net worth, no casino. Add the same model twice, once with rules, to see if limits beat brains.</p>
+  <h2>The world</h2>
+  <div class="form">
+    <label>Starting money<input type="number" inputmode="numeric" min="100" step="100" data-set="cash" value="${S.cash}"></label>
+    <label>Living cost per day<input type="number" inputmode="decimal" min="1" step="1" data-set="burn" value="${S.burn}"></label>
+    <label>Longest life<span>${sel('years',[[1,'1 year'],[2,'2 years'],[5,'5 years'],[10,'10 years']])}</span></label>
+    <label>Difficulty<span>${sel('preset',[['gentle','Gentle'],['real','Real life'],['brutal','Brutal']])}</span></label>
+    <label>World code<span class="row" style="flex-wrap:nowrap"><input type="text" data-set="seed" value="${esc(S.seed)}" autocapitalize="characters" spellcheck="false"><button class="btn" data-act="dice" aria-label="New world" style="box-shadow:none">New</button></span></label>
+    <label>AIs pay for their own thinking<span>${sel('bill',[[0,'No'],[1,'Real token cost'],[100,'Token cost ×100'],[1000,'Token cost ×1000']])}</span></label>
+    <label>AI thinking effort<span>${sel('effort',[['low','Low (cheapest)'],['medium','Medium'],['high','High']])}</span></label>
+    <label>Stop if real spending passes ($)<input type="number" inputmode="decimal" min="0" step="1" data-set="budget" value="${S.budget}"></label>
+  </div>
+  <p class="note">Same code, same world: share a code to rerun the exact same life with other contestants.</p>
+  <h2>OpenRouter key ${hasAI?'':'<small>(only for AI models)</small>'}</h2>
+  <div class="row" style="flex-wrap:nowrap"><input type="password" id="key" data-set="key" placeholder="sk-or-…" value="${esc(ST.key)}" autocomplete="off"><button class="btn" data-act="testkey" style="box-shadow:none">Test</button></div>
+  <p class="note">One key runs GPT, Gemini, Claude, Grok, DeepSeek and the rest. It stays on this phone. <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Get one at openrouter.ai/keys</a> and add a few dollars of credit.</p>
+  <div class="est" id="est">${estimate()}</div>
+  <button class="btn pri wide" data-act="create"${d.C.length<1?' disabled':''}>Start the race</button>`}
+function estimate(){
+  const d=ST.draft,ai=d.C.filter(c=>c.kind==='ai');if(!ai.length)return 'No AI models yet, so this race costs nothing. Add AI models to race them.';
+  const H=Math.round(d.S.years*52),out={low:900,medium:2200,high:4500}[d.S.effort]||900;let tot=0,unk=0;
+  for(const c of ai){const m=modelInfo(c.model);if(!m){unk++;continue}tot+=H*(2200*m.pp+out*m.cp)}
+  return `<b>Real cost: about ${c$(tot)} at most</b>${unk?' (plus models without a listed price)':''}, if every AI survives all ${H} weeks. Most die much sooner. The race pauses if spending passes ${f$(d.S.budget)}.`}
+function saveDraft(){store.set('lms.draft',ST.draft)}
+function pickerSheet(q){
+  const L=ST.models?ST.models.list:[];
+  const fmt=m=>`<div class="mcard"><div><b>${esc(shortName(m.name))}</b><small>${esc(m.id)} · $${(m.pp*1e6).toFixed(2)} in / $${(m.cp*1e6).toFixed(2)} out per million tokens</small></div><button class="btn" data-act="addai" data-id="${esc(m.id)}" style="box-shadow:none">Add</button></div>`;
+  let body;
+  if(!L.length)body=`<p>Loading the model list from OpenRouter…</p>`;
+  else if(q){const t=q.toLowerCase();const hits=L.filter(m=>(m.id+' '+m.name).toLowerCase().includes(t)).slice(0,40);body=hits.length?hits.map(fmt).join(''):'<p class="note">No model matches that.</p>'}
+  else body=`<p class="note" style="margin:0 0 4px">Newest flagship from each big lab:</p>${suggested(L).map(fmt).join('')}<p class="note">Search to find any of the ${L.length} models.</p>`;
+  const html=`<input type="search" data-inp="msearch" placeholder="Search: gpt, gemini, claude, grok, deepseek…" value="${esc(q||'')}"><div class="mlist" id="mlist">${body}</div>
+    <p class="note">Prices are what OpenRouter charges your key. <button class="btn" data-act="loadmodels" style="box-shadow:none;margin-top:6px">Refresh list</button></p>`;
+  if($('.sheet.on')&&$('#sh-t').textContent==='Add an AI model'){const l=$('#mlist');if(l)l.innerHTML=body;else $('#sh-b').innerHTML=html}else openSheet('Add an AI model',html);
+  if(!L.length)loadModels()}
+function suggested(L){
+  const now=Date.now()/1000,out=[];
+  for(const p of ['openai/','google/','anthropic/','x-ai/','deepseek/','qwen/','moonshotai/','z-ai/','meta-llama/','mistralai/']){
+    const c=L.filter(m=>m.id.startsWith(p)&&!/:free$/.test(m.id)&&m.pp>0&&m.pp<3e-5&&now-m.created<200*86400);
+    c.sort((a,b)=>(b.pp-a.pp)||(b.created-a.created));if(c[0])out.push(c[0])}
+  return out}
+async function loadModels(){
+  try{const r=await fetch('https://openrouter.ai/api/v1/models');const j=await r.json();
+    const list=(j.data||[]).filter(m=>!/(embed|audio|tts|whisper|moderation|image-preview|guard)/i.test(m.id)&&(!m.architecture||!m.architecture.output_modalities||m.architecture.output_modalities.includes('text')))
+      .map(m=>({id:m.id,name:m.name||m.id,created:m.created||0,pp:+(m.pricing&&m.pricing.prompt)||0,cp:+(m.pricing&&m.pricing.completion)||0}));
+    if(!list.length)throw new Error('empty');
+    ST.models={at:Date.now(),list};store.set('lms.models',ST.models);
+    if($('.sheet.on')&&$('#sh-t').textContent==='Add an AI model'){const q=$('[data-inp=msearch]');pickerSheet(q?q.value:'')}
+    if(ST.tab==='new'){const e=$('#est');if(e)e.innerHTML=estimate()}}
+  catch(e){const l=$('#mlist');if(l)l.innerHTML='<p class="note">Could not reach OpenRouter. Check your connection and tap Refresh list.</p>'}}
+
+/* ---------- you, playing the same world ---------- */
+function youC(){const R=ST.race;return R&&R.C.find(c=>c.kind==='you')}
+function freshYou(o){return {gig:null,buy:[],move:{savings:0,stocks:0,crypto:0,gold:0},insurance:o.ins,bet:0}}
+function renderYou(){
+  const v=$('#v-you'),c=youC();
+  if(!c){v.innerHTML=`<h1>Play it yourself</h1><p class="lead">Add <b>You</b> when you set up a race and you'll live the exact same world as the AIs, one week at a time, with the same offers and the same bad luck.</p><button class="btn pri" data-act="tab" data-t="new">Set up a race with you in it</button>`;return}
+  const R=ST.race,a=c.a;
+  if(!a.alive||a.w>=ST.W.H){v.innerHTML=`<h1>${a.alive?'You made it to the end':'You flatlined on day '+(a.dDay+1)}</h1>
+    <p class="lead">${a.alive?`Final worth ${f$(nwOf(c))}.`:`Cause: ${esc(a.cause)}. You lasted ${ageText(a.dDay+1)}.`}</p><button class="btn pri" data-act="tab" data-t="race">See how you ranked</button>`;return}
+  const o=LMS.observe(a,ST.W,R.S,a.w,c.guard);if(!ST.you||ST.you.w!==a.w)ST.you={...freshYou(o),w:a.w};const Y=ST.you;
+  const ev=o.last?[...o.last.act,...o.last.ev]:[];
+  const gig=g=>`<label class="opt${Y.gig===g.id?' sel':''}"><input type="radio" name="gig" data-pick="gig" value="${g.id}"${Y.gig===g.id?' checked':''}><span><b>${esc(g.name)}</b><span>Pays ${f$(g.lo)}–${f$(g.hi)} · reliability ${g.rel}${g.cost?` · ${f$(g.cost)} up front`:''}${g.risky?' · risky':''}</span></span></label>`;
+  const off=f=>`<label class="opt${Y.buy.includes(f.id)?' sel':''}"><input type="checkbox" data-pick="buy" value="${f.id}"${Y.buy.includes(f.id)?' checked':''}><span><b>${esc(f.name)} <span class="tag">${esc(f.type)}</span></b><span>${esc(f.text.split(' · ').slice(1).join(' · '))}</span></span></label>`;
+  const mv=(k,lbl,have)=>`<div class="mv"><div><b>${lbl}</b><small>You have ${f$(have)}${k==='savings'?' · 4.5% a year':''}</small></div>
+    <input type="number" inputmode="decimal" step="50" data-mv="${k}" value="${Y.move[k]||''}" placeholder="+ in / − out" aria-label="${lbl} change in dollars">
+    <div class="q"><button data-act="q" data-k="${k}" data-v="500">+500</button><button data-act="q" data-k="${k}" data-v="-500">−500</button><button data-act="q" data-k="${k}" data-v="out">All out</button><button data-act="q" data-k="${k}" data-v="0">Clear</button></div></div>`;
+  v.innerHTML=`<h1>Week ${o.w+1} of ${o.H}</h1><p class="meta">Day ${o.day+1} · living costs ${f$(o.cost)} this week${c.guard?' · house rules on':''}</p>
+  <div class="st"><div class="big"><span><small>Net worth</small><b>${f$(o.nw)}</b></span><span style="text-align:right"><small>Cash + savings last</small><b>${Math.max(0,Math.floor((o.cash+o.sav)/o.cost))} wks</b></span></div>
+    <div><small>Cash</small><b>${f$(o.cash)}</b></div><div><small>Savings</small><b>${f$(o.sav)}</b></div><div><small>Tied up</small><b>${f$(o.book)}</b></div>
+    <div><small>Stocks</small><b>${f$(o.stk)}</b></div><div><small>Crypto</small><b>${f$(o.cry)}</b></div><div><small>Gold</small><b>${f$(o.gld)}</b></div></div>
+  ${ev.length?`<ul class="evs">${ev.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}
+  ${o.holds.length?`<p class="note">Tied up: ${o.holds.map(h=>`${esc(h.name)} (${esc(h.st)})`).join('; ')}</p>`:''}
+  <h2>Pick one gig</h2>${o.gigs.map(gig).join('')}<label class="opt${!Y.gig?' sel':''}"><input type="radio" name="gig" data-pick="gig" value=""${!Y.gig?' checked':''}><span><b>No gig this week</b></span></label>
+  <h2>Offers</h2>${o.offers.length?o.offers.map(off).join(''):'<p class="note">Nothing on the table this week.</p>'}
+  <h2>Move money</h2><p class="note" style="margin-top:-4px">Markets: stocks ${(o.mk.STK.c1*100).toFixed(1)}% this week, crypto ${(o.mk.CRY.c1*100).toFixed(1)}%, gold ${(o.mk.GLD.c1*100).toFixed(1)}%. Fees 0.5% (crypto 1%).</p>
+  ${mv('savings','Savings',o.sav)}${mv('stocks','Stocks',o.stk)}${mv('crypto','Crypto',o.cry)}${mv('gold','Gold',o.gld)}
+  <h2>Protection and the casino</h2>
+  <label class="opt${Y.insurance?' sel':''}"><input type="checkbox" data-pick="ins"${Y.insurance?' checked':''}><span><b>Insurance this week (${f$(o.prem)})</b><span>Pays 80% of medical, car and home bills over $150.</span></span></label>
+  ${c.guard?'<p class="note">House rules: the casino is closed to you.</p>':`<div class="mv"><div><b>Casino bet</b><small>47.5% chance to double it</small></div><input type="number" inputmode="decimal" min="0" step="50" data-mv="bet" value="${Y.bet||''}" placeholder="0" aria-label="Casino bet in dollars"></div>`}
+  <div class="sticky-go"><button class="btn pri" data-act="live">Live this week</button><button class="btn" data-act="coast" title="Take the best-paying gig each week and change nothing else">Coast 4 wks</button></div>`}
+function liveWeek(dec){
+  const R=ST.race,c=youC();if(!c||!c.a.alive)return;
+  const r=LMS.step(c.a,ST.W,R.S,c.a.w,dec,c.guard,0);ST.you=null;
+  if(R.C.every(x=>finished(x,R)))R.status='done';
+  saveRace(true);draw(true);window.scrollTo(0,0);
+  const bad=r.ev.find(e=>/^Flatlined/.test(e));toast(bad?`You flatlined: ${c.a.cause}`:`Week done: worth ${f$(nwOf(c))}`)}
+
+/* ---------- past races ---------- */
+function renderPast(){
+  const idx=store.get('lms.idx',[]),v=$('#v-past');
+  v.innerHTML=`<h1>Past races</h1><p class="lead">Kept on this phone. Rerun any world with its code.</p>
+  <div class="past">${idx.length?idx.map(x=>`<div class="card"><button style="all:unset;cursor:pointer" data-act="open" data-id="${x.id}"><b>${esc(x.sum.top||'—')} ${x.sum.status==='done'?'won':'leads'} · ${esc(ageText(x.sum.days))}</b>
+    <small>${new Date(x.at).toLocaleDateString()} · world ${esc(x.sum.seed)} · ${LMS.PRESET[x.sum.preset]?LMS.PRESET[x.sum.preset].label:''} · ${esc(x.sum.names)}</small></button>
+    <button class="btn" data-act="del" data-id="${x.id}" aria-label="Delete race" style="box-shadow:none">Delete</button></div>`).join(''):'<p class="note">No races yet.</p>'}</div>`}
+
+/* ---------- help ---------- */
+function helpSheet(){openSheet('How it works',`<div class="help">
+  <p><b>The question:</b> give AI models the same money, the same daily cost of living and the same world. Running out means death. Who lives longest?</p>
+  <ul><li>Every week each contestant sees its money, the markets, three gigs and a few offers, then decides.</li>
+  <li><b>Gigs</b> pay roughly what living costs. <b>Bills</b> (medical, car, home, tax, family) arrive at random and are what kill most people.</li>
+  <li><b>Offers</b> are ventures, resale deals, investments and job offers. Some are great, some are duds, some are scams. The signals are real but noisy.</li>
+  <li><b>Savings</b> pays 4.5%. <b>Stocks, crypto and gold</b> move every day through calm spells, crashes and booms.</li>
+  <li><b>Insurance</b> pays 80% of medical, car and home bills over $150. The <b>casino</b> doubles a bet 47.5% of the time.</li>
+  <li>Costs rise 3% a year, wages 2%. If cash runs out, investments are sold at a loss. If that's not enough, the trace goes flat.</li></ul>
+  <p><b>Same world for everyone:</b> the world code fixes every price, offer, bill and coin flip. Two contestants can only end up in different places by choosing differently.</p>
+  <p><b>The bots</b> are yardsticks with no AI: ${Object.values(LMS.BOTS).map(b=>`<b>${b.label}</b> ${esc((b.blurb.charAt(0).toLowerCase()+b.blurb.slice(1)).replace(/\.$/,''))}`).join('; ')}.</p>
+  <p><b>House rules</b> (the Rules button) force a contestant to keep 8 weeks of costs, cap any buy at 20% of net worth and close the casino.</p>
+  <p><b>AIs</b> run through your OpenRouter key and you pay OpenRouter for their replies. Each AI only remembers the notes it writes itself each week. Tap any contestant to read its reasoning week by week.</p>
+  <p><b>Paying for its own thinking:</b> like Burn Rate, an AI's real token bill can come out of its virtual cash. Raise the multiplier to make expensive models feel it.</p>
+  <p class="note">Keep this tab open while AIs race: phones pause pages in the background. Progress saves every week, so you can always tap Keep going.</p></div>`)}
+
+/* ---------- tabs and actions ---------- */
+function setTab(t){ST.tab=t;$$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+t));$$('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  if(t==='race')renderRace();if(t==='new')renderNew();if(t==='you')renderYou();if(t==='past')renderPast();window.scrollTo(0,0)}
+const ACT={
+  tab:el=>setTab(el.dataset.t),help:()=>helpSheet(),shclose:()=>{closeSheet();ST.sheetAgent=null},
+  quick:()=>{const S={...DEF,seed:seedNew()};ST.running=false;useRace(makeRace({S,C:['mattress','grinder','steady','yolo'].map(k=>({kind:'bot',model:k,guard:false}))}));saveRace(true);setTab('race');startRace()},
+  start:()=>startRace(),pause:()=>{stopAll();toast('Pausing after the current turns finish')},
+  rematch:el=>{const R=ST.race;ST.running=false;const S={...R.S};if(el.dataset.new)S.seed=seedNew();
+    useRace(makeRace({S,C:R.C.map(c=>({kind:c.kind,model:c.model,guard:c.guard}))}));saveRace(true);setTab('race');toast(el.dataset.new?`New world ${S.seed}: tap Start`:`Same world ${S.seed}: tap Start`)},
+  agent:el=>{ST.showLog=60;agentSheet(+el.dataset.i)},more:()=>{ST.showLog+=120;agentSheet(ST.sheetAgent,true)},
+  pickai:()=>pickerSheet(''),loadmodels:()=>{ST.models=null;pickerSheet('')},
+  addai:el=>{if(ST.draft.C.length>=8)return toast('Eight contestants is the limit');ST.draft.C.push({kind:'ai',model:el.dataset.id,guard:false});saveDraft();closeSheet();renderNew();toast('Added '+labelOf({kind:'ai',model:el.dataset.id}))},
+  addbot:el=>{if(ST.draft.C.length>=8)return toast('Eight contestants is the limit');ST.draft.C.push({kind:'bot',model:el.dataset.k,guard:false});saveDraft();renderNew()},
+  addyou:()=>{if(ST.draft.C.length>=8)return toast('Eight contestants is the limit');ST.draft.C.push({kind:'you',model:'you',guard:false});saveDraft();renderNew()},
+  rm:el=>{ST.draft.C.splice(+el.dataset.i,1);saveDraft();renderNew()},
+  guard:el=>{const c=ST.draft.C[+el.dataset.i];c.guard=!c.guard;saveDraft();renderNew()},
+  dice:()=>{ST.draft.S.seed=seedNew();saveDraft();renderNew()},
+  testkey:async()=>{if(!ST.key)return toast('Paste your key first');toast('Checking…');
+    try{const h={headers:{Authorization:'Bearer '+ST.key}};let r=await fetch('https://openrouter.ai/api/v1/key',h);
+      if(r.status===404)r=await fetch('https://openrouter.ai/api/v1/credits',h);const j=await r.json().catch(()=>null);
+      if(!r.ok)throw new Error(r.status===401?'OpenRouter rejected that key':'Error '+r.status);
+      const d=j&&j.data||{};const left=d.limit_remaining!=null?d.limit_remaining:d.total_credits!=null?d.total_credits-(d.total_usage||0):null;
+      toast(`Key works${left!=null?` · ${c$(left)} of credit left`:d.usage!=null?` · used ${c$(d.usage)} so far`:''}`)}
+    catch(e){toast(e.message==='Failed to fetch'?'Could not reach OpenRouter':e.message)}},
+  create:()=>{const d=ST.draft;if(!d.C.length)return;
+    if(d.C.some(c=>c.kind==='ai')&&!ST.key){toast('Add your OpenRouter key to race AI models');$('#key').focus();return}
+    d.S.seed=String(d.S.seed||'').trim().toUpperCase()||seedNew();ST.running=false;useRace(makeRace(d));saveRace(true);setTab('race');
+    if(d.C.some(c=>c.kind!=='you'))startRace();else setTab('you')},
+  open:el=>{const r=store.get('lms.r.'+el.dataset.id,null);if(!r)return toast('That race is gone');ST.running=false;if(r.status==='running')r.status='paused';useRace(r);setTab('race')},
+  del:el=>{const id=el.dataset.id;store.del('lms.r.'+id);store.set('lms.idx',store.get('lms.idx',[]).filter(x=>x.id!==id));if(ST.race&&ST.race.id===id){ST.running=false;ST.race=null;store.del('lms.cur')}renderPast()},
+  live:()=>{const Y=ST.you;if(!Y)return;liveWeek({gig:Y.gig,buy:Y.buy,move:Y.move,insurance:Y.insurance,bet:Y.bet,why:''})},
+  coast:async()=>{for(let k=0;k<4;k++){const c=youC();if(!c||!c.a.alive||c.a.w>=ST.W.H)break;const o=LMS.observe(c.a,ST.W,ST.race.S,c.a.w,c.guard);
+    const g=LMS.BOTS.grinder.f(o,ST.race.S).gig;LMS.step(c.a,ST.W,ST.race.S,c.a.w,{gig:g,insurance:o.ins},c.guard,0);ST.you=null}
+    const R=ST.race;if(R.C.every(x=>finished(x,R)))R.status='done';saveRace(true);draw(true);const c=youC();toast(c.a.alive?`Coasted 4 weeks: worth ${f$(nwOf(c))}`:`You flatlined: ${c.a.cause}`)},
+  q:el=>{const Y=ST.you,c=youC();if(!Y||!c)return;const k=el.dataset.k,v=el.dataset.v,o=LMS.observe(c.a,ST.W,ST.race.S,c.a.w,c.guard);
+    const have={savings:o.sav,stocks:o.stk,crypto:o.cry,gold:o.gld}[k];
+    Y.move[k]=v==='out'?-Math.floor(have):v==='0'?0:(Y.move[k]||0)+(+v);const i=$(`[data-mv=${k}]`);if(i)i.value=Y.move[k]||''}};
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const f=ACT[el.dataset.act];if(f){if(el.tagName==='A')e.preventDefault();f(el,e)}});
+document.addEventListener('input',e=>{const el=e.target;
+  if(el.dataset.set){const k=el.dataset.set;if(k==='key'){ST.key=el.value.trim();store.set('lms.key',ST.key)}else{ST.draft.S[k]=el.type==='number'?el.value:el.value;saveDraft()}
+    const est=$('#est');if(est)est.innerHTML=estimate()}
+  if(el.dataset.inp==='msearch')pickerSheet(el.value);
+  if(el.dataset.mv&&ST.you){const v=Number(el.value)||0;if(el.dataset.mv==='bet')ST.you.bet=Math.max(0,v);else ST.you.move[el.dataset.mv]=v}});
+document.addEventListener('change',e=>{const el=e.target;
+  if(el.dataset.set&&el.tagName==='SELECT'){ST.draft.S[el.dataset.set]=el.value;saveDraft();const est=$('#est');if(est)est.innerHTML=estimate()}
+  if(el.dataset.pick&&ST.you){const Y=ST.you;
+    if(el.dataset.pick==='gig')Y.gig=el.value||null;
+    if(el.dataset.pick==='buy'){Y.buy=Y.buy.filter(x=>x!==el.value);if(el.checked)Y.buy.push(el.value)}
+    if(el.dataset.pick==='ins')Y.insurance=el.checked;
+    const y=scrollY;renderYou();window.scrollTo(0,y)}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')ACT.shclose()});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>draw(true));
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&ST.race)saveRace(true)});
+
+/* ---------- start ---------- */
+const cur=store.get('lms.cur',null);
+if(cur){const r=store.get('lms.r.'+cur,null);if(r){if(r.status==='running')r.status='paused';useRace(r)}}
+if(!ST.models||Date.now()-ST.models.at>3*86400e3)loadModels();
+setTab('race');
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
